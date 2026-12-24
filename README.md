@@ -2,6 +2,8 @@
 
 A 3D night garden for Gayathri S. The petals rise with the beat of the song and gather into her portrait.
 
+**Live page:** https://r-balamurugan-26.github.io/flowers-gayu/
+
 ## Open it on a computer
 
 1. Click **Code**, then **Download ZIP**, and unzip it.
@@ -15,6 +17,6 @@ Opening `index.html` by double-click does not work, because browsers block 3D fi
 - **Words and timing:** the first lines of `garden.js`.
 - **Song:** replace `song.mp3`. `beats.json` holds the beat of the current song.
 
-## Before making this public
+## Music
 
-`song.mp3` is Aasamalli, a commercial song. Replace it with music you have the right to use first.
+`song.mp3` is "Aasamalli" by Saurav Srisan and Tanisha Gnanavel, used under a licence held by the site owner. It is not free to reuse.
