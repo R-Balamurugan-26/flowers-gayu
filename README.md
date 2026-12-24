@@ -1,6 +1,6 @@
 # flowers gayu
 
-A 3D night garden for Gayathri S. The petals rise with the beat of the song and gather into her portrait.
+A 3D night garden for Gayathri S. The petals rise with the beat of the song and gather into her portrait. Then Christmas comes: snow, Santa with a wish, a blessing from Mother Mary and Jesus, and Gayathri playing in the flowers.
 
 **Live page:** https://r-balamurugan-26.github.io/flowers-gayu/
 
@@ -15,6 +15,7 @@ Opening `index.html` by double-click does not work, because browsers block 3D fi
 ## Change it
 
 - **Words and timing:** the first lines of `garden.js`.
+- **Christmas words:** the first lines of `christmas.js`.
 - **Song:** replace `song.mp3`. `beats.json` holds the beat of the current song.
 
 ## Music

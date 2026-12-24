@@ -5,7 +5,6 @@
 <title>A Garden for Gayathri S</title>
 <meta name="claude:search" content="An interactive 3D night garden set to music. The visitor enters from above a heart of glowing flowers, spirals down among roses, daisies and butterflies, and watches the petals lift and gather into a portrait of Gayathri S. Afterwards they can touch the petals to scatter them and drag to turn the portrait. A flower tribute page, petal portrait, three.js experience.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#070a24">
 <style>
 /* night indigo ground, jasmine white text, marigold and blouse pink from her saree */
@@ -52,6 +51,7 @@ button{font:inherit;color:inherit;cursor:pointer;min-height:44px}
 #tools{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;display:flex;gap:4px;opacity:0;pointer-events:none;transition:opacity .8s}
 #tools.on{opacity:.85;pointer-events:auto}
 #tools button{background:#070a2480;border:0;border-radius:99px;padding:8px 16px;font-size:15px}
+#tools.dim{opacity:.5}#tools.dim:is(:hover,:focus-within){opacity:1}
 #tools button:hover{background:#1c1a4c}
 #hint{bottom:calc(14px + env(safe-area-inset-bottom));font-size:15px;opacity:0;transition:opacity 1.2s}
 #hint.on{opacity:.8}
@@ -61,6 +61,7 @@ button{font:inherit;color:inherit;cursor:pointer;min-height:44px}
 </style>
 <p class="line" id="story" aria-live="polite"></p>
 <p class="line" id="last"></p>
+<p id="wish" aria-live="polite" style="position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></p>
 <p class="line" id="hint">Touch the petals. Drag to turn.</p>
 <nav id="tools" aria-label="Playback"><button id="again">Play again</button><button id="sound" aria-pressed="true">Sound on</button></nav>
 <audio id="song" src="song.mp3" preload="auto" loop></audio>

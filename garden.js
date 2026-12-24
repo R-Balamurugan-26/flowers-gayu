@@ -3,13 +3,14 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { christmas } from './christmas.js';
 
 /* ---------- The words and the timing. Change these freely. ---------- */
 const STORY = [
   { from: 0.9, to: 4.5, text: 'There is a garden that opens only at night.' },
   { from: 5.0, to: 9.2, text: 'Every flower in it was looking for someone.' },
 ];
-const LAST = { from: 20.6, text: 'It was you.' };
+const LAST = { from: 20.6, to: 25.8, text: 'It was you.' };   // the Christmas words are at the top of christmas.js
 const T = {
   land: 6.6,      // the camera reaches the flowers
   lift: 9.45,     // the beat drops and the petals rise
@@ -18,6 +19,7 @@ const T = {
   eyes: 16.9,     // butterflies leave her eyes
   name: 17.9,     // jasmine writes the name
   end: 21.5,
+  xmas: 26,       // snow begins, then Santa, then the blessing
 };
 
 /* ---------- Setup ---------- */
@@ -39,10 +41,12 @@ const lerp = (a, b, x) => a + (b - a) * x;
 const U = {                       // uniforms every material shares
   uT: { value: 0 }, uBeat: { value: 0 }, uMove: { value: calm ? 0.25 : 1 },
   uG: { value: new THREE.Matrix4() }, uEnd: { value: new THREE.Vector3() },
+  uX: { value: 0 }, uBless: { value: 0 }, uGaze: { value: new THREE.Vector2() }, uEyes: { value: null },
+  uKick: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) },
   uTouch: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, -99, 0)) },
 };
 const GLSL = /* glsl */`
-  uniform float uT, uBeat, uMove; uniform mat4 uG; uniform vec3 uEnd; uniform vec4 uTouch[10];
+  uniform float uT, uBeat, uMove, uX, uBless; uniform vec2 uGaze; uniform vec4 uKick[12]; uniform sampler2D uEyes; uniform mat4 uG; uniform vec3 uEnd; uniform vec4 uTouch[10];
   float ease(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*x*(x*(x*6.-15.)+10.);}
   float hash(float n){return fract(sin(n*127.1)*43758.5453);}
   mat3 spin(vec3 a,float t){float c=cos(t),s=sin(t),k=1.-c;return mat3(k*a.x*a.x+c,k*a.x*a.y+s*a.z,k*a.x*a.z-s*a.y,k*a.x*a.y-s*a.z,k*a.y*a.y+c,k*a.y*a.z+s*a.x,k*a.x*a.z+s*a.y,k*a.y*a.z-s*a.x,k*a.z*a.z+c);}
@@ -67,7 +71,7 @@ const put = (g, m, order = 0) => { const o = new THREE.Mesh(g, m); o.frustumCull
 const gardenOnly = [];             // left out of the drawing once she has appeared, so phones stay smooth
 
 /* ---------- Files, with real progress ---------- */
-const got = {}, FLOWERS = small ? 'flowers-small.webp' : 'flowers.webp', sizes = { [FLOWERS]: small ? 246842 : 482886, 'wing.png': 142401, 'petals.json': 780000, 'beats.json': 7499 };
+const got = {}, FLOWERS = small ? 'flowers-small.webp' : 'flowers.webp', sizes = { [FLOWERS]: small ? 246842 : 482886, 'wing.png': 142401, 'petals.json': 798542, 'beats.json': 7499, 'eyes.png': 163570, 'avatar.webp': 118446, 'figures.json': 110000 };
 async function load(name) {
   const r = await fetch(name); if (!r.ok) throw new Error(name);
   if (!r.body) return r.blob();
@@ -123,27 +127,30 @@ function flowers(map) {
   put(g, material({
     uniforms: { map: { value: map } }, alphaToCoverage: true,
     vertexShader: /* glsl */`
-      attribute vec4 aAt, aLook; attribute float aKind; varying vec2 vUv, vP; varying float vK, vL, vFar, vY;
+      attribute vec4 aAt, aLook; attribute float aKind; varying vec2 vUv, vP; varying float vK, vL, vFar, vY, vTop, vX;
       void main(){
         vec3 c=aAt.xyz; float t=uT*uMove;
         c.xz+=vec2(sin(t*.9+c.x*.7+c.z*.4),cos(t*.75+c.z*.8))*.045*c.y*1.6;
+        float front=smoothstep(-4.2,-2.6,c.z)*uX, path=exp(-pow((c.z+1.)*.75,2.))*uX; c.y*=1.-.62*front-.25*path; float spinK=0.;
+        if(uX>.01){float h=hash(aLook.z*91.+aLook.x);for(int i=0;i<12;i++){vec4 k=uKick[i];float g=(uT-k.z)/(1.5+.9*h);if(g<0.||g>1.||k.w<.05)continue;vec2 v=c.xz-k.xy;float w=k.w*exp(-dot(v,v)*1.5);if(w<.12)continue;
+          float s=4.*g*(1.-g);c.y+=w*s*(.8+1.15*h);c.xz+=normalize(v+.001)*w*sin(g*3.1416)*(.5+.7*h);spinK+=w*g*(8.*h-4.);}}
         vec3 cam=normalize(cameraPosition-c);
         vec3 lean=vec3(sin(aLook.x*3.)*.42,.55,cos(aLook.x*5.)*.42);
         vec3 n=normalize(mix(lean,cam*1.15,.68));
         vec3 r=normalize(cross(abs(n.y)>.985?vec3(0,0,-1):vec3(0,1,0),n)),u=cross(n,r);
-        float a=aLook.x+sin(t*.6+aLook.z*9.)*.06; vec2 q=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy;
+        float a=aLook.x+sin(t*.6+aLook.z*9.)*.06+spinK; vec2 q=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy;
         float open=mix(.35,1.,ease(-.2+aLook.z*.6,1.6+aLook.z,uT+1.6));
         float d=length(cameraPosition-c), nearFade=mix(.25,1.,smoothstep(.7,1.9,d))*smoothstep(.3,.7,d);
         float pulse=1.+.07*uBeat*step(uT,LIFT+4.);
-        vec3 p=c+(r*q.x+u*q.y)*aAt.w*1.18*(1.+.55*smoothstep(8.,42.,cameraPosition.y))*open*nearFade*pulse;
-        vP=position.xy; vUv=position.xy*vec2(.5,-.5)+.5; vK=aKind;
+        vec3 p=c+(r*q.x+u*q.y)*aAt.w*1.18*(1.+.55*smoothstep(8.,42.,cameraPosition.y))*open*nearFade*pulse*(1.-.22*front-.30*path*(1.-min(1.,abs(spinK)*2.))); vTop=q.y;
+        vP=position.xy; vUv=position.xy*vec2(.5,-.5)+.5; vK=aKind; vX=uX;
         float tw=.72+.34*sin(t*(1.6+aLook.z*4.)+aLook.x*7.);
         float ring=exp(-pow((length(c.xz)-mod(uT*4.,16.))*.55,2.))*uBeat;
         vL=aLook.y*tw*(1.+ring*.8); vFar=smoothstep(12.,50.,length(c.xz-cameraPosition.xz)); vY=mix(.30,1.,smoothstep(.0,.85,p.y+.25*smoothstep(3.,12.,cameraPosition.y)));
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D map; varying vec2 vUv,vP; varying float vK,vL,vFar,vY; ${cover}
+      uniform sampler2D map; varying vec2 vUv,vP; varying float vK,vL,vFar,vY,vTop,vX; ${cover}
       void main(){
         vec2 uv=clamp(vUv,.004,.996); float k=floor(vK+.5);vec2 tile=vec2(mod(k,4.),floor(k/4.));
         vec4 t=textureGrad(map,(uv+tile)/vec2(4.,2.),dFdx(vUv)/vec2(4.,2.),dFdy(vUv)/vec2(4.,2.));
@@ -153,7 +160,8 @@ function flowers(map) {
         c+=c*vec3(1.,.62,.45)*.75*exp(-dot(vP,vP)*2.2);                  // lit from within
         float edge=smoothstep(.98,.55,textureLod(map,(uv+tile)/vec2(4.,2.),5.).a);
         c+=c*edge*1.1; c*=vL*vY*mix(1.,.62,smoothstep(.55,.9,l)*smoothstep(.75,.95,min(c.r,min(c.g,c.b))/max(max(c.r,c.g),max(c.b,.01))));                                       // rims catch the light
-        c=mix(c,vec3(.010,.007,.034)+c*.42,vFar);
+        c=mix(c,vec3(.70,.79,1.)*(.50+.38*l),vX*.86*smoothstep(.02,.62,vTop+.35*(l-.5)));   // snow resting on the petals
+        c=mix(c,mix(vec3(.010,.007,.034),vec3(.035,.045,.11),vX)+c*.42,vFar);
         gl_FragColor=vec4(c,a);
       }`,
   }));
@@ -163,9 +171,9 @@ function ground() {
   const g = new THREE.CircleGeometry(150, 48); g.rotateX(-Math.PI / 2);
   put(g, material({
     vertexShader: `varying vec3 w;void main(){w=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 w;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+    fragmentShader: `uniform float uX;varying vec3 w;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
       void main(){float d=length(w.xz);vec2 q=w.xz*3.;float n=h(floor(q*4.))*.5+h(floor(q*11.))*.5;
-      vec3 c=mix(vec3(.004,.022,.010),vec3(.010,.045,.016),n);gl_FragColor=vec4(mix(c,vec3(.020,.010,.058),smoothstep(8.,48.,d)),1.);}`,
+      vec3 c=mix(vec3(.004,.022,.010),vec3(.010,.045,.016),n);c=mix(c,vec3(.20,.26,.44)*(.85+.25*n),uX*.92);gl_FragColor=vec4(mix(c,mix(vec3(.020,.010,.058),vec3(.05,.06,.15),uX),smoothstep(8.,48.,d)),1.);}`,
   }));
   const n = small ? 6000 : 15000, at = [];
   for (let i = 0; i < n; i++) { const r = 13 * Math.sqrt(rnd()), a = rnd(0, 6.283); at.push(Math.cos(a) * r, Math.sin(a) * r, rnd(.22, .62), rnd(0, 6.283)); }
@@ -186,11 +194,11 @@ function sky() {
   put(new THREE.SphereGeometry(300, 40, 24), material({
     uniforms: { uMoon: { value: MOON } }, depthWrite: false,
     vertexShader: `varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
-    fragmentShader: /* glsl */`uniform float uT;uniform vec3 uMoon;varying vec3 d;
+    fragmentShader: /* glsl */`uniform float uT,uX;uniform vec3 uMoon;varying vec3 d;
       float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       void main(){vec3 v=normalize(d);float y=max(v.y,0.);
-      vec3 c=mix(vec3(.020,.010,.058),vec3(.0045,.007,.046),smoothstep(0.,.32,y));c=mix(c,vec3(.0015,.003,.020),smoothstep(.25,.9,y));
+      vec3 c=mix(mix(vec3(.020,.010,.058),vec3(.05,.06,.15),uX),mix(vec3(.0045,.007,.046),vec3(.006,.013,.062),uX),smoothstep(0.,.32,y));c=mix(c,vec3(.0015,.003,.020),smoothstep(.25,.9,y));
       float m=acos(clamp(dot(v,uMoon),-1.,1.));vec3 r=normalize(cross(uMoon,vec3(0,1,0))),u=cross(r,uMoon);vec2 q=vec2(dot(v,r),dot(v,u))/.030;
       float disc=smoothstep(1.02,.96,length(q));float mar=n(q*1.7+3.)*.6+n(q*4.+9.)*.4;
       float dim=1.-.45*smoothstep(12.,16.,uT);
@@ -257,7 +265,7 @@ function butterflies(map) {
         float ta=aE.w; f=normalize(mix(f,gu*cos(ta)+gr*sin(ta),held)); r=normalize(mix(r,gr*cos(ta)-gu*sin(ta),held)); up=normalize(mix(up,gn,held));
         float fl=sin(uT*uMove*(11.+7.*aS.y)+aS.x*20.)*.95+.25; fl=mix(fl,.10+.10*sin(uT*2.4+aS.x*9.),held);
         float s=mix(.13,.30,aS.y*aS.y); if(aF.w>.5)s=mix(s,mix(.17,.27,aS.y),ease(GATHER,GATHER+2.,uT)); if(aF.w>1.5)s=mix(s,.36,held);
-        s*=smoothstep(.25,.8,length(cameraPosition-p)); if(aF.w<.5)s*=1.-ease(GATHER-.5,GATHER+2.5,uT);
+        s*=smoothstep(.25,.8,length(cameraPosition-p)); if(aF.w<.5)s*=1.-ease(GATHER-.5,GATHER+2.5,uT); s*=1.-uX;
         vec3 w=(r*sign(position.x)*cos(fl)+up*sin(fl))*abs(position.x)+f*position.y*.98;
         vUv=vec2(abs(position.x),.5-position.y*.5); vF=aF.rgb; vG=aGl; vL=(.85+.35*sin(uT*3.+aS.x*30.))*(.7+.3*cos(fl))*(1.+.3*uBeat);
         gl_Position=projectionMatrix*viewMatrix*vec4(p+w*s,1.);
@@ -313,12 +321,17 @@ function petals(d) {
         vec3 o=spin(ax,loose*(aS.y*9.+uT*(1.5+2.5*aS.z)))*(vec3(e,0.));
         vec3 nn=spin(ax,loose*(aS.y*9.+uT*(1.5+2.5*aS.z)))*vec3(sin(tilt),0.,cos(tilt));
         o=(uG*vec4(o,0.)).xyz;
-        vF=fine*here; vC=mix(garden(fract(aS.z*7.31+aS.x*3.))*mix(.45,1.15,aS.w),pow(aRgb,vec3(2.2)),smoothstep(.15,.9,here));
+        vec3 own=pow(aRgb,vec3(2.2));
+        if(kind<1.5&&uX>0.){vec2 im=vec2(aTo.x*100.+500.,430.-aTo.y*100.);float e=im.x<450.?0.:1.;vec2 o=e<.5?vec2(386.,290.):vec2(458.,297.),ctr=e<.5?vec2(416.6,308.8):vec2(493.3,316.9);vec2 u=(im+.5-o)/vec2(64.,48.);
+          if(u.x>.01&&u.x<.99&&u.y>.01&&u.y<.99){float row=e*.5;float open=texture2D(uEyes,vec2((u.x+1.)/3.,row+u.y*.5)).r;if(open>.4){vec3 bs=texture2D(uEyes,vec2(u.x/3.,row+u.y*.5)).rgb;vec2 dl=im-ctr-uGaze;float r=length(dl);
+            vec2 iu=(dl+13.)/vec2(64.,48.);vec3 ir=texture2D(uEyes,vec2((iu.x+2.)/3.,row+clamp(iu.y,0.,.53)*.5)).rgb;vec3 nw=pow(mix(bs,ir,smoothstep(9.0,8.0,r)),vec3(2.2));own=mix(own,nw,smoothstep(0.,.35,length(uGaze)));}}}
+        if(halo&&uX>0.){float h=fract(aS.x*17.+aS.y*3.);vec3 lamp=h<.34?vec3(1.,.05,.06):h<.67?vec3(.04,.75,.16):vec3(1.,.72,.22);own=mix(own,lamp*(.55+1.1*pow(.5+.5*sin(uT*2.4+h*40.),2.)),uX*.85);}
+        vF=fine*here; vC=mix(garden(fract(aS.z*7.31+aS.x*3.))*mix(.45,1.15,aS.w),own,smoothstep(.15,.9,here));
         float lit=.62+.5*abs(dot(nn,normalize(vec3(-.3,.5,.8))));
         float glint=pow(.5+.5*sin(uT*uMove*(1.+aS.x*2.)+aS.y*40.),14.)*.35;
         vL=mix(lit*1.05,(kind==3.?1.25:halo?1.0:1.06)*mix(mix(.93,1.05,aS.w),1.,fine)+(1.-fine)*glint*((halo||kind==3.)?1.:.12),here)*(1.+.10*uBeat);
         vL*=1.+1.1*exp(-pow((uT-EYES-.35-rad*.22)*3.2,2.))*step(kind,1.5);   // a wave of light as her eyes appear
-        vP=position.xy; vK=flower?1.:0.; if(kind==3.)vK=2.;
+        vC*=1.+uBless*(halo?.5:kind==3.?.2:.10)*vec3(1.15,1.,.8); vP=position.xy; vK=flower?1.:0.; if(kind==3.)vK=2.;
         gl_Position=projectionMatrix*viewMatrix*vec4(p+o,1.);
       }`,
     fragmentShader: /* glsl */`varying vec2 vP;varying vec3 vC;varying float vK,vL,vF;
@@ -334,10 +347,14 @@ function petals(d) {
 }
 
 /* ---------- Camera ---------- */
-let H0 = 30, D = 14, aspect = 1, START = 0; const PITCH = THREE.MathUtils.degToRad(19), CENTER = -1.15;
+let H0 = 30, D = 14, aspect = 1, START = 0, WIDE = 1.25; const PITCH = THREE.MathUtils.degToRad(19), CENTER = -1.15;
 const endPos = new THREE.Vector3(0, 4, 6), group = new THREE.Matrix4(), base = new THREE.Vector3();
 const turn = { x: 0, y: 0, tx: 0, ty: 0 };
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), pos = new THREE.Vector3(), look = new THREE.Vector3();
+let xm = null; const nowPos = new THREE.Vector3(), now = { p: 0, d: 0 };
+function view(t) {                                                    // the last act steps back and lowers the camera into the snow
+  const s = smooth(T.xmas, T.xmas + 3.8, t); U.uX.value = s; now.p = lerp(PITCH, xm ? xm.PITCH : PITCH, s); now.d = D * lerp(1, WIDE, s); nowPos.copy(endPos); if (aspect < 1) MOON.set(.115, .585 + .14 * s, -.80).normalize(); if (xm) nowPos.lerp(xm.camera.pos, s);
+}
 function placeCamera(t) {
   const s = smooth(-0.6, T.land + .3, t), a = (1 - s) * Math.PI * 2, r = lerp(.02, 6.4, Math.pow(s, 1.7));
   const h = Math.exp(lerp(Math.log(H0), Math.log(1.12), s)), sway = calm ? 0 : 1;
@@ -348,17 +365,17 @@ function placeCamera(t) {
   v1.set(Math.sin(g * 4.4) * .85, 1.12 + .18 * g, lerp(6.4, 1.6, g)); v2.set(Math.sin(g * 4.4 + .9) * .9, lerp(.75, 2.6, g * g), lerp(-1, -6.5, g));
   const w = smooth(T.land - 1.4, T.land + .6, t); pos.lerp(v1, w); look.lerp(v2, w);
   const e = smooth(T.lift - .5, T.gather + 1.1, t);                    // rise to face her
-  v3.set(0, endPos.y + Math.sin(PITCH) * 10, endPos.z - Math.cos(PITCH) * 10);
-  pos.lerp(endPos, e); look.lerp(v3, e);
+  v3.set(0, nowPos.y + Math.sin(now.p) * 10, nowPos.z - Math.cos(now.p) * 10);
+  pos.lerp(nowPos, e); look.lerp(v3, e);
   if (e > .01) { pos.x += Math.sin(t * .31) * .22 * e * sway; pos.y += Math.sin(t * .23) * .12 * e * sway; }
   const push = 1 + .10 * (1 - smooth(T.gather, T.eyes, t)) * e; pos.z += (push - 1) * D;
   camera.position.copy(pos); camera.up.set(0, 1, 0); camera.lookAt(look);
 }
 function placeGroup() {
   turn.x += (turn.tx - turn.x) * .08; turn.y += (turn.ty - turn.y) * .08;
-  v1.set(0, Math.sin(PITCH), -Math.cos(PITCH)); base.copy(endPos).addScaledVector(v1, D);
-  const m = new THREE.Matrix4().makeRotationX(PITCH), y = new THREE.Matrix4().makeRotationY(turn.x), x = new THREE.Matrix4().makeRotationX(turn.y);
-  group.makeTranslation(base.x, base.y, base.z).multiply(m).multiply(y).multiply(x).multiply(new THREE.Matrix4().makeTranslation(0, -CENTER, 0));
+  v1.set(0, Math.sin(now.p), -Math.cos(now.p)); base.copy(nowPos).addScaledVector(v1, now.d);
+  const m = new THREE.Matrix4().makeRotationX(now.p), y = new THREE.Matrix4().makeRotationY(turn.x), x = new THREE.Matrix4().makeRotationX(turn.y);
+  group.makeTranslation(base.x, base.y, base.z).multiply(m).multiply(y).multiply(x).multiply(new THREE.Matrix4().makeTranslation(0, -CENTER + U.uX.value * (aspect < 1 ? .30 : .1), 0));
   U.uG.value.copy(group); U.uEnd.value.copy(endPos);
 }
 
@@ -386,7 +403,8 @@ function resize() {
   H0 = Math.max(12.4 / FOV, 10.9 / (FOV * aspect));
   D = Math.max(6.05 / FOV, 3.55 / (FOV * aspect)); endPos.set(0, 3.4, Math.min(9, D - 6));
   MOON.set(aspect > 1 ? .46 : .115, .585, -.80).normalize(); START = aspect > 1 ? 2.6 : 1.4;
-  placeGroup(); placeLast();
+  WIDE = aspect > 1 ? 1.3 : 1.25; view(T.end); placeGroup(); placeLast();
+  if (xm) xm.layout(aspect, D * WIDE, h);
 }
 function placeLast() {                                                // the last line sits right under the name
   camera.position.copy(endPos); v3.set(0, endPos.y + Math.sin(PITCH) * 10, endPos.z - Math.cos(PITCH) * 10); camera.lookAt(v3); camera.updateMatrixWorld();
@@ -399,9 +417,9 @@ const write = (el, text) => { el.textContent = ''; el.setAttribute('aria-label',
 function words() {
   const s = playing && STORY.find(q => t > q.from && t < q.to), k = s ? s.text : '';
   if (k !== shown) { shown = k; if (k) { write($('story'), k); void $('story').offsetWidth; $('story').classList.add('on'); } else $('story').classList.remove('on'); }
-  $('last').classList.toggle('on', playing && t > LAST.from);
-  $('hint').classList.toggle('on', playing && t > T.end + 1.5 && !touched && t < T.end + 14);
-  $('tools').classList.toggle('on', playing && t > 1);
+  $('last').classList.toggle('on', playing && t > LAST.from && t < LAST.to);
+  $('hint').classList.toggle('on', playing && t > T.end + .6 && !touched && t < T.xmas + .6);
+  $('tools').classList.toggle('on', playing && t > 1); $('tools').classList.toggle('dim', t > T.xmas);
 }
 write($('last'), LAST.text);
 function beatNow() {
@@ -410,7 +428,8 @@ function beatNow() {
 }
 function draw() {
   for (const o of gardenOnly) o.visible = t < T.gather + 1.5;
-  U.uT.value = t; U.uBeat.value = beatNow(); placeGroup(); placeCamera(t);
+  U.uT.value = t; U.uBeat.value = beatNow(); view(t); placeGroup(); placeCamera(t); camera.updateMatrixWorld();
+  if (xm) { const s = xm.update(playing ? t : -9, v1.set(-.3, 1.2, .9).applyMatrix4(group).project(camera)); if (s !== spoken) { spoken = s; $('wish').textContent = s; } }
   const p = smooth(T.gather, T.gather + 3, t);
   bloom.strength = lerp(.34, .15, p); bloom.threshold = lerp(.74, .82, p); bloom.radius = .65;
   grade.uniforms.uFade.value = fade; grade.uniforms.uSeed.value = (t * 60 % 97) | 0;
@@ -428,7 +447,7 @@ function frame(now) {
   if (raw > 26) slow++; if (++count === 40) { if (slow > 24 && dpr > floor) { dpr = Math.max(floor, dpr * .8); resize(); } slow = count = 0; }
   if (playing && !restored && t > T.eyes + 4) { restored = true; dpr = sharp; slow = count = 0; resize(); }  // full sharpness for her face
 }
-let first = true, ready = false, touched = false;
+let first = true, ready = false, touched = false, spoken = '';
 function begin() {
   playing = true; first = true; restored = false; t = calm ? T.end : 0; touched = false; turn.tx = turn.ty = 0;
   U.uTouch.value.forEach(q => q.set(0, 0, -99, 0)); $('gate').classList.add('gone'); $('gate').inert = true;
@@ -456,10 +475,12 @@ for (const k of ['pointerup', 'pointercancel']) canvas.addEventListener(k, () =>
 /* ---------- Go ---------- */
 (async () => {
   try {
-    const [fl, wing, pj, bj] = await Promise.all([texture(FLOWERS, true), texture('wing.png', false), load('petals.json').then(b => b.text()), load('beats.json').then(b => b.text())]);
+    const [fl, wing, pj, bj, eyes, avatarMap, fig] = await Promise.all([texture(FLOWERS, true), texture('wing.png', false), load('petals.json').then(b => b.text()), load('beats.json').then(b => b.text()), texture('eyes.png', false), texture('avatar.webp', true), load('figures.json').then(b => b.text())]);
     beats = JSON.parse(bj); beats.env = bytes(beats.env);
+    U.uEyes.value = eyes; eyes.generateMipmaps = false; eyes.minFilter = THREE.LinearFilter;
     resize(); let wait; addEventListener('resize', () => { resize(); clearTimeout(wait); wait = setTimeout(resize, 350); });   // phones report the size late after turning
     sky(); ground(); flowers(fl); butterflies(wing); petals(JSON.parse(pj)); fireflies();
+    xm = await christmas({ THREE, scene, U, material, instanced, FOV, small, calm, PX, avatarMap, flowerMap: fl, figures: JSON.parse(fig), T, rnd, smooth, lerp }); resize();
     ready = true; $('enter').disabled = false; $('enter').textContent = 'Enter the garden'; requestAnimationFrame(frame);
   } catch (err) {
     console.error(err); $('enter').textContent = 'The garden did not load. Refresh the page.';
