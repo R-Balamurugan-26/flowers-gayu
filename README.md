@@ -1,0 +1,20 @@
+# flowers gayu
+
+A 3D night garden for Gayathri S. The petals rise with the beat of the song and gather into her portrait.
+
+## Open it on a computer
+
+1. Click **Code**, then **Download ZIP**, and unzip it.
+2. Open a terminal in that folder and run `python -m http.server 8080`.
+3. Open `http://localhost:8080` in Chrome.
+
+Opening `index.html` by double-click does not work, because browsers block 3D files loaded that way. The page needs internet for the three.js library.
+
+## Change it
+
+- **Words and timing:** the first lines of `garden.js`.
+- **Song:** replace `song.mp3`. `beats.json` holds the beat of the current song.
+
+## Before making this public
+
+`song.mp3` is Aasamalli, a commercial song. Replace it with music you have the right to use first.
