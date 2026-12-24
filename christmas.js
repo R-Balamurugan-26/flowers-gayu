@@ -220,6 +220,7 @@ export async function christmas({ THREE, scene, U, material, instanced, FOV, sma
   let lastT = 0;
   return {
     PITCH, camera: cam,
+    ready(renderer, camera) { root.visible = true; renderer.compile(scene, camera); root.visible = false; },   // prepare early, so snow starts without a hitch
     layout(aspect, d, h) { cam.aspect = aspect; cam.d = d; wu.uPS.value = h * PX.value / (2 * FOV) * 1; layWords(); const tall = aspect < 1; spot(tall ? -.66 : -.60, tall ? .27 : .20, d * .93, fu.uA.value); spot(tall ? .66 : .60, tall ? .27 : .20, d * .93, fu.uB.value); fu.uH.value = d * .93 * FOV * (tall ? .56 : .98); },
     update(t, faceNdc) {
       const on = t > T.xmas - .1; root.visible = on; const dt = clamp(Math.abs(t - lastT), 0, .2); lastT = t; if (!on) { U.uGaze.value.set(0, 0); U.uKick.value.forEach(k => k.set(0, 0, -99, 0)); return ''; }

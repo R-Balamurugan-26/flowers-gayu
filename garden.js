@@ -438,10 +438,10 @@ function draw() {
 let slow = 0, count = 0;
 function frame(now) {
   requestAnimationFrame(frame); if (!ready || document.hidden) { last = now; return; }
-  const dt = Math.min(.06, (now - last) / 1000 || .016); const raw = now - last; last = now; fade = Math.min(1, fade + dt * .9);
+  const dt = Math.min(.25, (now - last) / 1000 || .016); const raw = now - last; last = now; fade = Math.min(1, fade + dt * .9);
   if (playing) {
     t += dt;
-    if (!song.paused && first && t < 40 && Math.abs(song.currentTime - t) < 3) t += (song.currentTime - t) * .12;   // stay on the beat
+    if (!song.paused && first) { const d = song.currentTime - t; if (d > 1.2) t = song.currentTime; else if (Math.abs(d) < 1.2) t += d * .12; }   // stay on the beat, even on a slow phone
   } else t = -1.2 + Math.sin(now / 2600) * .12 * (calm ? 0 : 1);
   words(); draw();
   if (raw > 26) slow++; if (++count === 40) { if (slow > 24 && dpr > floor) { dpr = Math.max(floor, dpr * .8); resize(); } slow = count = 0; }
@@ -481,6 +481,7 @@ for (const k of ['pointerup', 'pointercancel']) canvas.addEventListener(k, () =>
     resize(); let wait; addEventListener('resize', () => { resize(); clearTimeout(wait); wait = setTimeout(resize, 350); });   // phones report the size late after turning
     sky(); ground(); flowers(fl); butterflies(wing); petals(JSON.parse(pj)); fireflies();
     xm = await christmas({ THREE, scene, U, material, instanced, FOV, small, calm, PX, avatarMap, flowerMap: fl, figures: JSON.parse(fig), T, rnd, smooth, lerp }); resize();
+    xm.ready(renderer, camera);
     ready = true; $('enter').disabled = false; $('enter').textContent = 'Enter the garden'; requestAnimationFrame(frame);
   } catch (err) {
     console.error(err); $('enter').textContent = 'The garden did not load. Refresh the page.';
